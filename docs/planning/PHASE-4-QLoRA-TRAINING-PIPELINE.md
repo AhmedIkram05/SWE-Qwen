@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). A10G-only and 30B-variant lines are superseded (production training GPU is A100-80GB and variants are five 14B models).
+
 # Phase 4 Implementation Plan: QLoRA Training Pipeline
 
 **Document Type:** Phase Plan (Level 4 in project hierarchy)

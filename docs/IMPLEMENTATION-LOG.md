@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Dated phase log; counts and versions here are snapshots (current tests: 1,886 passed on 2026-12-09).
+
 # Implementation Log Tracker
 
 **Purpose:** Single source of truth for **major/medium deviations** from the Master Plan during phase implementation. Updated in real-time. Do not log routine task completions — only changes that alter scope, architecture, timeline, or introduce risk.

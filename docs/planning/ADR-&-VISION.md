@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). ROUGE and BERTScore were never implemented; execution-based F2P/P2P is the metric of record.
+
 # Project Vision & Architectural Foundations Document for SWE-Qwen LLM Fine Tuning Project
 
 **Title:** Architectural Decision Record (ADR) & Platform Vision

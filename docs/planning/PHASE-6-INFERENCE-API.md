@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Serving pins here are superseded (serve image uses vllm>=0.26,<0.29).
+
 # Phase 6 Implementation Plan: Inference API — Serverless vLLM on Modal
 
 **Document Type:** Phase Plan (Level 4 in project hierarchy)

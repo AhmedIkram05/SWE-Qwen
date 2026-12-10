@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Dated 2026-10-06 benchmark; the rerun caveats recorded inside this report still apply.
+
 
 # Endpoint benchmark
 

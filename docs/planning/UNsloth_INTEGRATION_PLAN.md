@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Integration is done in `training/unsloth_factory.py`; the speedup and VRAM success criteria remain unchecked and no comparative benchmark is held in the repository.
+
 # Implementation Plan: Unsloth Integration for 2-5x Faster QLoRA Training
 
 ## Overview

@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Already marked deprecated; superseded by the SWE-bench and BigQuery pivot (ADR-004).
+
 # Phase 2: Repository Curation — Implementation Plan (DEPRECATED)
 
 **Document Type:** Phase Plan (Level 4 in project hierarchy)
