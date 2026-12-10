@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). The Kubernetes/GKE evaluation platform described here was planned, not implemented; there is no Kubernetes code in the repository.
+
 # Phase 14 Implementation Plan: K8s Eval Platform — Portable SWE-bench Jobs on Ephemeral GKE Autopilot
 
 **Document Type:** Phase Plan (Level 4 in project hierarchy)

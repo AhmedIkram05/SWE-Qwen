@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Champion, coverage and SLO figures here are superseded (current champion higher_rank_14b at 17.20/90.10 on n=100, coverage gate 90, SLOs 25,000 ms and 180 s).
+
 # Phase 7 — CI/CD with Quality Gates: Implementation Plan
 
 Status: reviewed-APPROVED-WITH-FIXES (all fixed) | Owner: Ahmed | Date: 2026-08-06

@@ -1,10 +1,11 @@
-# API Reference — OpenAI-Compatible Inference
+# API Reference: OpenAI-Compatible Inference
 
-> SWE-Qwen serves an **OpenAI wire-compatible** API on Modal (`POST /v1/chat/completions`) with optional SSE streaming and **per-request LoRA adapter switching**. Any OpenAI SDK or `curl` works out of the box.
+SWE-Qwen serves an OpenAI wire-compatible API on Modal (`POST /v1/chat/completions`) with optional SSE streaming and per-request LoRA adapter switching. Any OpenAI SDK or `curl` client works without changes to client code.
 
 - Base URL: `https://<your-workspace>.modal.run` (dev: `https://<your-workspace>--swe-qwen-serve.modal.run`)
-- Auth: Bearer token (`MODAL_SERVE_TOKEN`), compared with `hmac.compare_digest`, read lazily per request, fail-closed (missing env var or missing header → `401`).
-- Implementation: `inference/openai_compat.py` (wire format) + `inference/serve.py` (FastAPI app).
+- Auth: Bearer token (`MODAL_SERVE_TOKEN`), compared with `hmac.compare_digest`, read lazily per request, fail-closed. A missing env var or a missing header returns `401`.
+- Implementation: `inference/openai_compat.py` (wire format and model resolution) plus `inference/serve.py` (FastAPI app).
+- Library surface: the serve image pins `vllm>=0.26,<0.29` (`inference/modal_serve.py`). `pyproject.toml` allows `vllm>=0.26,<0.35` on Linux. Quote the surface you mean.
 
 ---
 
@@ -13,7 +14,7 @@
 | Method | Path | Auth | Description |
 | ------ | ---- | ---- | ----------- |
 | `POST` | `/v1/chat/completions` | Bearer | Chat completion; streaming via SSE when `"stream": true` |
-| `GET` | `/health` | none | Liveness; returns serving model + engine |
+| `GET` | `/health` | none | Liveness; returns serving model and engine |
 
 `/health` response:
 
@@ -24,6 +25,10 @@
   "engine": "VLLMEngine"
 }
 ```
+
+The `model` field reports `config.serving_hf_id`. For a plain-base model with no pre-quantised serving base that value is the empty string (`""`). Clients must treat an empty health model as valid and must not expect the registry `hf_id` there.
+
+GPU selection happens at Modal import time, before any request: `SERVING_GPU` in the environment wins verbatim; otherwise the serving model's registry `gpu_mapping` tier maps to a spec (A100-80GB for `qwen3-14b`); otherwise `A10G:1`. CD substitutes `vars.SERVING_GPU` and defaults it to `A10G:1`, so a deployed endpoint can run a different GPU from the registry default.
 
 ---
 
@@ -51,30 +56,30 @@
 
 | Field | Type | Default | Notes |
 | ----- | ---- | ------- | ----- |
-| `model` | `string` | — | Required. See [Model resolution](#model-resolution) |
-| `messages` | `array<{role, content}>` | — | Required. `role` ∈ `system \| user \| assistant` |
+| `model` | `string` | none | Required. See model resolution below |
+| `messages` | `array<{role, content}>` | none | Required. `role` is `system`, `user` or `assistant` |
 | `temperature` | `number` | `0.1` | Sampling temperature |
 | `top_p` | `number` | `0.95` | Nucleus sampling |
-| `max_tokens` | `int` \| `null` | `null` | Max completion tokens; `null` → server default, capped by `max_tokens_cap` (registry context window) |
+| `max_tokens` | `int` or `null` | `null` | Max completion tokens; `null` uses the server default, capped by the registry context window |
 | `stream` | `boolean` | `false` | When `true`, respond with SSE chunks |
-| `stop` | `string` \| `array<string>` \| `null` | `null` | Stop sequences |
-| `repetition_penalty` | `number` \| `null` | `null` | Non-standard passthrough to vLLM |
-| `swe_bench` | `object` \| `null` | `null` | Non-standard: server-side SWE-bench issue assembly (used by the eval harness) |
+| `stop` | `string`, `array<string>` or `null` | `null` | Stop sequences |
+| `repetition_penalty` | `number` or `null` | `null` | Non-standard passthrough to vLLM |
+| `swe_bench` | `object` or `null` | `null` | Non-standard: server-side SWE-bench issue assembly, used by the eval harness |
 
-Unknown/extra fields are **ignored** (`model_config.extra = "ignore"`), so newer OpenAI SDKs keep working.
+Unknown and extra fields are ignored (`model_config.extra = "ignore"`), so newer OpenAI SDKs keep working.
 
 ### Model resolution
 
-The `model` field resolves through `resolve_engine_model` in this priority order:
+The `model` field resolves through `resolve_engine_model` in `inference/openai_compat.py`:
 
 | Value | Result |
 | ----- | ------ |
-| `qwen3-14b` | The configured **default variant** (the champion LoRA adapter); falls back to the raw base model with **no adapter** only when `default_variant` is unset |
-| `qwen3-14b:<variant>` | Base + LoRA adapter for `<variant>` |
-| `model-qwen3-14b-<variant>` | W&B artifact name form → base + LoRA adapter for `<variant>` |
-| `<variant>` (bare) | Base + LoRA adapter for `<variant>` (must exist in `config.variants`) |
+| `qwen3-14b` | The configured default variant (the champion LoRA adapter, pinned by `SERVING_DEFAULT_VARIANT` when set); the raw base model with no adapter only when no default variant is configured |
+| `qwen3-14b:<variant>` | Base plus LoRA adapter for `<variant>` |
+| `model-qwen3-14b-<variant>` | W&B artifact name form, base plus LoRA adapter for `<variant>` |
+| `<variant>` (bare) | Base plus LoRA adapter for `<variant>`, when the variant is registered |
 
-Unknown model or unknown variant → **404** `model_not_found`. If a known variant's adapter file cannot be resolved, the server logs a warning and serves the base model without an adapter (`lora_path=None`).
+An unknown model or variant returns `404` `model_not_found`. A known variant whose adapter cannot be resolved also returns `404` `model_not_found`, raised as `ModelNotFoundError` (`inference/openai_compat.py:172`). The server never silently serves the base model under the requested variant's label: a client that asked for `qwen3-14b:higher_rank_14b` and got no adapter gets an error, not base-model completions wearing the adapter's name. Serving the plain base is available only by asking for a model with no variant resolved (bare key with no default variant configured).
 
 ---
 
@@ -108,11 +113,11 @@ Unknown model or unknown variant → **404** `model_not_found`. If a known varia
 3. Final chunk: `{"object":"chat.completion.chunk","choices":[{"delta":{},"finish_reason":"stop"}]}`
 4. Termination: `data: [DONE]`
 
-Each chunk is flushed as a complete `data: <json>\n\n` frame (SSE via `sse-starlette`). Content is chunked on whitespace-delimited segments (not token-level); TTFB is recorded at the first chunk.
+Each chunk is flushed as a complete `data: <json>` frame followed by a blank line (SSE via `sse-starlette`). Content is chunked on whitespace-delimited segments, not token by token. Time to first byte is recorded at the first chunk.
 
 ### 3.3 Errors
 
-`401` uses a FastAPI-style `detail` body — **not** the OpenAI envelope, and 401s are **not** recorded in telemetry:
+`401` uses a FastAPI-style `detail` body, not the OpenAI envelope, and 401s are not recorded in telemetry:
 
 ```json
 { "detail": "invalid or missing bearer token" }
@@ -133,12 +138,14 @@ All other errors use the OpenAI shape:
 
 | HTTP | Shape | Type | Trigger |
 | ---- | ----- | ---- | ------- |
-| `401` | FastAPI `detail` | — | Missing/invalid Bearer token (fail-closed, constant-time compare); not recorded in telemetry |
+| `401` | FastAPI `detail` | none | Missing or invalid Bearer token (fail-closed, constant-time compare); not recorded in telemetry |
 | `422` | OpenAI envelope | `invalid_request_error` | Payload fails Pydantic validation |
-| `404` | OpenAI envelope | `invalid_request_error` (code `model_not_found`) | Unresolvable `model` string |
-| `500` | OpenAI envelope | `server_error` | Engine/generation failure |
+| `404` | OpenAI envelope | `invalid_request_error`, code `model_not_found` | Unresolvable `model` string, unknown variant, or known variant with an unresolvable adapter (`ModelNotFoundError`) |
+| `500` | OpenAI envelope | `server_error` | Engine or generation failure |
 
-Request IDs use the OpenAI convention: `chatcmpl-` + 12 hex chars.
+Errors are recorded as telemetry metrics (error type and status on the `RequestRecord`) but they are not traced to Langfuse. See section 7.
+
+Request IDs use the OpenAI convention: `chatcmpl-` plus 12 hex characters.
 
 ---
 
@@ -146,19 +153,25 @@ Request IDs use the OpenAI convention: `chatcmpl-` + 12 hex chars.
 
 | Engine | Selection | Behaviour |
 | ------ | --------- | --------- |
-| `VLLMEngine` | `SERVING_STUB=0` | vLLM `LLM` over `Qwen/Qwen3-14B-AWQ` (AWQ int4), `enable_lora=True`, `max_lora_rank=64`, `gpu_memory_utilization=0.85`, `max_num_seqs=16`, `max_model_len` = registry `context_window` (32768 for `qwen3-14b`), `enforce_eager=False`. The `quantization` kwarg is applied only when the registry entry has `serving_hf_id` (`qwen3-14b` → AWQ int4 `Qwen/Qwen3-14B-AWQ`). Per-request `LoRARequest(lora_int_id=1, lora_path=...)`; the engine is cached process-singleton keyed by engine model id (not per variant) |
-| `StubEngine` | default unless `SERVING_STUB=0` | Deterministic fake: `stub[{lora_name or "base"}]: ...{prompt[-40:]}` — no GPU, used by tests and `uvicorn inference.serve:app` |
+| `VLLMEngine` | `SERVING_STUB=0` | vLLM `AsyncLLMEngine` over the resolved serving base (for `qwen3-14b`, AWQ int4 `Qwen/Qwen3-14B-AWQ`), `enable_lora=True`, `max_lora_rank=64`, `gpu_memory_utilization=0.85`, `max_num_seqs=16`, `max_model_len` from the registry `context_window` (32768 for `qwen3-14b`), `enforce_eager=False`. The `quantization` kwarg applies only when the registry entry has a `serving_hf_id`. Per-request `LoRARequest` with int id 1. The engine is a process singleton keyed by engine model id, not by variant |
+| `StubEngine` | default unless `SERVING_STUB=0` | Deterministic fake: `stub[{lora_name or "base"}]: ...` plus the prompt tail. No GPU. Used by tests and by `uvicorn inference.serve:app` |
 
 ### Prompt assembly
 
-- **LoRA requests**: the raw `### Response -> patch` continuation prompt — system prompt + `\n\n` + user text — with the **first** `### Response` marker rewritten to `/no_think\n### Response` when the registry's `prompt_behavior.no_think` flag is set (the Qwen3 no-think soft switch, applied at inference only).
-- **Base requests**: the tokenizer's chat template with `enable_thinking=False` (only for thinking-flagged models).
+- LoRA requests use the raw `### Response` continuation prompt (system prompt, blank line, user text), with the first `### Response` marker rewritten to `/no_think\n### Response` when the registry `prompt_behavior.no_think` flag is set. This soft switch applies at inference only.
+- Base requests use the tokenizer chat template with `enable_thinking=False`, only for thinking-flagged models.
 
-`/no_think` is **never** inserted by training or evaluation — the contract constant `NO_THINK_POLICY = "inference_wrapper_only"` pins it to the inference wrapper.
+`/no_think` is never inserted by training or evaluation. The contract constant `NO_THINK_POLICY = "inference_wrapper_only"` pins it to the inference wrapper.
 
 ### Adapter resolution
 
-For a request with a variant, the server checks `models/checkpoints/{variant}` locally first, then downloads the W&B artifact `model-{key}-{variant}:latest`. The first request per variant pulls the adapter (recorded pull: 1,399.16 MB / 40 files) and caches it on the `serve-model-cache` Modal volume — zero engine restarts.
+For a request with a variant, the server checks `models/checkpoints/{variant}` locally first, then downloads the W&B artifact `model-{key}-{variant}:latest`. The first request per variant pulls and caches the adapter on the `serve-model-cache` Modal volume, so later requests need no engine restart. The local adapter file (`adapter_model.safetensors` inside a variant directory) is about 490 MB. If neither location resolves, `resolve_engine_model` raises `ModelNotFoundError` and the request returns `404`; the base model is not substituted.
+
+### Failure modes
+
+- Wrong GPU at deploy: CD defaults `SERVING_GPU` to `A10G:1` while the registry tier for `qwen3-14b` maps to A100-80GB. A deploy that forgets the variable runs the 14B AWQ base on the smaller GPU. Check the Modal app's GPU spec after deploy.
+- Empty health model: a plain-base deployment reports `"model": ""` from `/health`. Dashboards and probes must handle that value.
+- Adapter missing: a known variant with no local directory and no W&B artifact returns `404 model_not_found`, repeatedly, until the artifact exists. The error is deliberate; serving the base under the variant's name would return the wrong model's completions silently.
 
 ---
 
@@ -189,7 +202,7 @@ for chunk in resp:
     print(chunk.choices[0].delta.content or "", end="")
 ```
 
-### Langchain
+### LangChain
 
 ```python
 from langchain_openai import ChatOpenAI
@@ -203,38 +216,38 @@ llm = ChatOpenAI(
 
 ---
 
-## 6. Deployment & Local Dev
+## 6. Deployment and Local Dev
 
 ```bash
 # Local: FastAPI with StubEngine (no GPU, deterministic)
 uvicorn inference.serve:app --reload          # SERVING_STUB defaults to 1
 
-# Modal dev: hot reload, scale-to-zero
+# Modal dev: hot reload, scale to zero
 modal serve inference.modal_serve
 
 # Modal prod: deploy a persistent endpoint
 modal deploy inference.modal_serve
 
-# Preflight GPU smoke before deploy
+# Preflight GPU smoke before deploy (needs MODAL_WEB_URL and MODAL_WEB_TOKEN)
 python scripts/preflight_serve.py
 ```
 
-Deployment is wired into CI: `cd.yml` deploys the serving app on merge to `main` (Modal). The `EvaluatorConfig`-adjacent `ServeConfig` reads env vars with a `SERVING_` prefix (see `inference/serve.py`).
+Deployment is wired into CI: `cd.yml` deploys the serving app on merge to `main` (Modal), gated by `GCP_DEPLOY_ENABLED` and never on pull requests. It substitutes `SERVING_GPU` from `vars.SERVING_GPU` (default `A10G:1`) and `SERVING_BASE_MODEL` from the workflow configuration. `SERVING_GPU` is read at Modal import time by `inference/modal_serve.py`, so it must be present in the deploy environment, not set per request. The `ServeConfig` in `inference/serve.py` reads the remaining `SERVING_` prefixed env vars, including `SERVING_DEFAULT_VARIANT` and `SERVING_GPU_TYPE` (the `gpu_type` field).
 
 ---
 
 ## 7. Telemetry
 
-Each request emits a `RequestRecord` (`inference/telemetry.py`):
+Each recorded request emits a `RequestRecord` (`inference/telemetry.py`):
 
 | Field | Meaning |
-| ------ | ------- |
+| ----- | ------- |
 | `ts` | `time.time()` at request completion |
 | `model` | The `model` string as sent by the client |
 | `stream` | Whether the request streamed |
 | `ttfbs_ms` | Time to first streamed byte (streaming only) |
 | `latency_ms` | End-to-end request latency |
 | `output_tokens` | Completion tokens |
-| `error` / `error_type` / `status` | Failure classification (404/422/500; 401 is not recorded) |
+| `error`, `error_type`, `status` | Failure classification (404, 422 and 500 are recorded; 401 is not) |
 
-Metrics flow to **W&B** (latency/cost per inference) with **Langfuse** tracing: errors are traced 100%, successes are sampled at `telemetry_trace_sample_rate` (default 0.1).
+Metrics flow to W&B (latency and cost per inference). Langfuse tracing covers sampled successes only: `_record_and_trace` in `inference/serve.py` returns immediately when the record carries an error, so errors are recorded as metrics and are never traced. Successful requests are traced at `telemetry_trace_sample_rate` (default 0.1) through a bounded in-process queue (`deque(maxlen=500)`) drained by the background flush loop. The default in `inference/config.py` is `telemetry_trace_sample_rate = 0.1`.

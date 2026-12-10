@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Draft v1 early targets (F2P of at least 30%, TTFB under 500 ms, Prometheus, Dockerfile) are superseded.
+
 # Master Implementation Plan — SWE-Qwen LLM Fine-Tuning Platform
 
 **Document Type:** Technical Master Plan (Level 3 in project hierarchy)

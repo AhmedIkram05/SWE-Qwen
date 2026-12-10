@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Tier sizes and floors here are superseded (current: smoke 20, dev 100, final 500, full 5,000; floors 15% and 90%).
+
 # Phase 5 Implementation Plan: Evaluation Harness
 
 **Document Type:** Phase Plan (Level 4 in project hierarchy)

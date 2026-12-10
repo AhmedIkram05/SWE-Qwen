@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Pre-build research; none of the AWS, Kaggle or MLflow options listed here were adopted (actual stack: Modal, GCS and W&B).
+
 What's Needed
 One more serious AI Engineering or MLOps project to replace both CineMatch and Haggis on my AI Eng CV.
 

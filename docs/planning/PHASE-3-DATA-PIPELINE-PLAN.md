@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). Run numbers here are superseded (20,477 raw records, 17,456 cleaned, 2,313 golden).
+
 # Phase 3 Implementation Plan: Data Pipeline Engine (UPDATED — SWE-bench + BigQuery)
 
 **Document Type:** Phase Plan (Level 4 in project hierarchy)

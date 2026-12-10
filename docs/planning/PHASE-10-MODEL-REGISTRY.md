@@ -1,3 +1,5 @@
+> Historical document, kept as a record. It describes plans and results as they stood when written and is superseded where it conflicts with README.md and docs/deep-dives.md (updated 2026-12-09). The registry described here as planned is now implemented in `registry/` and `config/models.yaml`.
+
 # PHASE-10: Model Registry as Platform
 
 **Status:** Planned
